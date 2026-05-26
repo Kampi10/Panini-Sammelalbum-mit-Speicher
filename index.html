@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>WM 2026 Sticker Manager Cloud</title>
+
+<style>
+:root{
+  --primary:#8a1538;
+  --dark:#111827;
+  --success:#22c55e;
+  --warning:#f59e0b;
+  --danger:#ef4444;
+  --bg:#f3f4f6;
+}
+
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:var(--bg);
+  color:#111827;
+}
+
+header{
+  background:linear-gradient(135deg,#8a1538,#111827);
+  color:white;
+  text-align:center;
+  padding:30px;
+}
+
+.container{
+  max-width:1600px;
+  margin:auto;
+  padding:20px;
+}
+
+.topbar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:20px;
+}
+
+.userbox{
+  background:white;
+  padding:12px 18px;
+  border-radius:14px;
+  box-shadow:0 2px 10px rgba(0,0,0,.08);
+}
+
+.stats{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:15px;
+  margin-bottom:20px;
+}
+
+.stat{
+  background:white;
+  border-radius:18px;
+  padding:20px;
+  text-align:center;
+  box-shadow:0 2px 10px rgba(0,0,0,.08);
+}
+
+.stat strong{
+  display:block;
+  font-size:2rem;
+  margin-top:8px;
+  color:#8a1538;
+}
+
+.controls{
+  display:flex;
+  flex-wrap:wrap;
+  gap:12px;
+  margin-bottom:20px;
+}
+
+input,select,button{
+  padding:14px;
+  border-radius:12px;
+  font-size:1rem;
+}
+
+input,select{
+  border:1px solid #d1d5db;
+}
+
+button{
+  border:none;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+.primary{
+  background:#25D366;
+  color:white;
+}
+
+.secondary{
+  background:#374151;
+  color:white;
+}
+
+.warning{
+  background:#f59e0b;
+  color:white;
+}
+
+.danger{
+  background:#ef4444;
+  color:white;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+  gap:15px;
+}
+
+.card{
+  background:white;
+  border-radius:18px;
+  padding:15px;
+  border-top:6px solid transparent;
+  box-shadow:0 2px 10px rgba(0,0,0,.08);
+}
+
+.card.owned{
+  border-top-color:#22c55e;
+}
+
+.card.double{
+  border-top-color:#f59e0b;
+}
+
+.counter{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.counter button{
+  width:35px;
+  height:35px;
+  border-radius:50%;
+}
+
+.country-title{
+  margin-top:5px;
+  color:#d1d5db;
+}
+
+.login-screen{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-height:100vh;
+  flex-direction:column;
+  gap:20px;
+}
+
+.login-box{
+  background:white;
+  padding:40px;
+  border-radius:20px;
+  box-shadow:0 2px 15px rgba(0,0,0,.1);
+  text-align:center;
+}
+
+.hidden{
+  display:none;
+}
+
+@media(max-width:700px){
+  .controls{
+    flex-direction:column;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div id="loginScreen" class="login-screen">
+<div class="login-box">
+<h1>🏆 WM 2026 Sticker Manager</h1>
+<p>Cloud Sync mit Firebase</p>
+<button class="primary" id="googleLogin">
+🔐 Mit Google anmelden
+</button>
+</div>
+</div>
+
+<div id="app" class="hidden">
+
+<header>
+<h1>🏆 WM 2026 Sticker Manager Cloud</h1>
+<p class="country-title">
+Cloud Synchronisation mit Firebase
+</p>
+</header>
+
+<div class="container">
+
+<div class="topbar">
+<div class="userbox">
+👤 <span id="username"></span>
+</div>
+
+<button class="danger" id="logoutBtn">
+🚪 Logout
+</button>
+</div>
+
+<div class="stats">
+<div class="stat">
+Habe
+<strong id="owned">0</strong>
+</div>
+
+<div class="stat">
+Fehlend
+<strong id="missing">980</strong>
+</div>
+
+<div class="stat">
+Doppelt
+<strong id="doubles">0</strong>
+</div>
+</div>
+
+<div class="controls">
+
+<input type="text" id="search" placeholder="🔍 Sticker suchen...">
+
+<select id="countryFilter">
+<option value="all">Alle Länder</option>
+</select>
+
+<select id="filter">
+<option value="all">Alle Sticker</option>
+<option value="missing">Nur Fehlende</option>
+<option value="owned">Nur Vorhandene</option>
+<option value="doubles">Nur Doppelte</option>
+</select>
+
+</div>
+
+<div id="grid" class="grid"></div>
+
+</div>
+</div>
+
+<script type="module">
+
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+import {
+getAuth,
+GoogleAuthProvider,
+signInWithPopup,
+onAuthStateChanged,
+signOut
+} from
+"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+import {
+getFirestore,
+doc,
+setDoc,
+getDoc
+} from
+"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+apiKey: "HIER_API_KEY",
+authDomain: "HIER_AUTH_DOMAIN",
+projectId: "HIER_PROJECT_ID",
+storageBucket: "HIER_STORAGE_BUCKET",
+messagingSenderId: "HIER_SENDER_ID",
+appId: "HIER_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+const TOTAL = 980;
+
+let currentUser = null;
+let collection = {};
+
+const teams = [
+{code:"FWC",name:"FIFA World Cup"},
+{code:"MEX",name:"Mexiko"},
+{code:"GER",name:"Deutschland"},
+{code:"AUT",name:"Österreich"},
+{code:"BRA",name:"Brasilien"},
+{code:"ARG",name:"Argentinien"},
+{code:"ENG",name:"England"},
+{code:"FRA",name:"Frankreich"},
+{code:"ESP",name:"Spanien"},
+{code:"ITA",name:"Italien"}
+];
+
+const grid = document.getElementById("grid");
+
+function stickerInfo(number){
+
+const teamIndex =
+Math.floor((number - 1) / 20);
+
+const team =
+teams[teamIndex] || {
+code:"EXT",
+name:"Extra"
+};
+
+const sub =
+((number - 1) % 20) + 1;
+
+return {
+number:number,
+team:team.code,
+country:team.name,
+code:`${team.code} ${sub}`
+};
+
+}
+
+function fillCountryFilter(){
+
+const select =
+document.getElementById("countryFilter");
+
+teams.forEach(team=>{
+
+const option =
+document.createElement("option");
+
+option.value = team.code;
+
+option.textContent =
+`${team.code} • ${team.name}`;
+
+select.appendChild(option);
+
+});
+
+}
+
+async function saveCloud(){
+
+if(!currentUser) return;
+
+await setDoc(
+doc(db,"users",currentUser.uid),
+{
+collection:collection
+}
+);
+
+}
+
+async function loadCloud(){
+
+const ref =
+doc(db,"users",currentUser.uid);
+
+const snap =
+await getDoc(ref);
+
+if(snap.exists()){
+
+collection =
+snap.data().collection || {};
+
+} else {
+
+collection = {};
+
+}
+
+render();
+
+}
+
+function updateStats(){
+
+const owned =
+Object.keys(collection).length;
+
+const doubles =
+Object.values(collection)
+.reduce((sum,v)=>
+sum + (v > 1 ? v - 1 : 0),0);
+
+document.getElementById("owned")
+.textContent = owned;
+
+document.getElementById("missing")
+.textContent = TOTAL - owned;
+
+document.getElementById("doubles")
+.textContent = doubles;
+
+}
+
+async function updateCount(id,delta){
+
+const current =
+collection[id] || 0;
+
+const next =
+Math.max(0,current + delta);
+
+if(next === 0){
+delete collection[id];
+} else {
+collection[id] = next;
+}
+
+await saveCloud();
+render();
+
+}
+
+function createCard(sticker,count){
+
+const card =
+document.createElement("div");
+
+card.className = "card";
+
+if(count > 1){
+card.classList.add("double");
+} else if(count === 1){
+card.classList.add("owned");
+}
+
+card.innerHTML = `
+<div>${sticker.code}</div>
+
+<h3>${sticker.country}</h3>
+
+<div class="counter">
+
+<button data-minus="${sticker.number}">
+−
+</button>
+
+<div>${count}</div>
+
+<button data-plus="${sticker.number}">
++
+</button>
+
+</div>
+`;
+
+return card;
+
+}
+
+function render(){
+
+const search =
+document.getElementById("search")
+.value
+.toUpperCase();
+
+const filter =
+document.getElementById("filter")
+.value;
+
+const country =
+document.getElementById("countryFilter")
+.value;
+
+grid.innerHTML = "";
+
+for(let i=1;i<=TOTAL;i++){
+
+const sticker =
+stickerInfo(i);
+
+const count =
+collection[i] || 0;
+
+const matches =
+sticker.code.includes(search) ||
+sticker.country.toUpperCase().includes(search);
+
+if(!matches) continue;
+
+if(country !== "all" &&
+sticker.team !== country)
+continue;
+
+if(filter === "missing" && count > 0)
+continue;
+
+if(filter === "owned" && count === 0)
+continue;
+
+if(filter === "doubles" && count <= 1)
+continue;
+
+grid.appendChild(
+createCard(sticker,count)
+);
+
+}
+
+updateStats();
+attachEvents();
+
+}
+
+function attachEvents(){
+
+document.querySelectorAll("[data-plus]")
+.forEach(btn=>{
+
+btn.onclick = ()=>{
+updateCount(btn.dataset.plus,1);
+};
+
+});
+
+document.querySelectorAll("[data-minus]")
+.forEach(btn=>{
+
+btn.onclick = ()=>{
+updateCount(btn.dataset.minus,-1);
+};
+
+});
+
+}
+
+document.getElementById("googleLogin")
+.addEventListener("click",async()=>{
+
+try{
+
+await signInWithPopup(auth,provider);
+
+} catch(err){
+
+alert(err.message);
+
+}
+
+});
+
+document.getElementById("logoutBtn")
+.addEventListener("click",()=>{
+signOut(auth);
+});
+
+document.getElementById("search")
+.addEventListener("input",render);
+
+document.getElementById("filter")
+.addEventListener("change",render);
+
+document.getElementById("countryFilter")
+.addEventListener("change",render);
+
+onAuthStateChanged(auth,async(user)=>{
+
+if(user){
+
+currentUser = user;
+
+document.getElementById("loginScreen")
+.classList.add("hidden");
+
+document.getElementById("app")
+.classList.remove("hidden");
+
+document.getElementById("username")
+.textContent = user.displayName;
+
+await loadCloud();
+
+} else {
+
+document.getElementById("loginScreen")
+.classList.remove("hidden");
+
+document.getElementById("app")
+.classList.add("hidden");
+
+}
+
+});
+
+fillCountryFilter();
+
+</script>
+
+</body>
+</html>
